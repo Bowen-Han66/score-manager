@@ -1,0 +1,112 @@
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+DB = Path(__file__).with_name("scores.db")
+
+@contextmanager
+def db():
+    conn = sqlite3.connect(DB)
+    conn.row_factory = sqlite3.Row
+    try:
+        yield conn
+        conn.commit()     
+    finally:
+        conn.close()      
+
+def init():
+    with db() as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS students (
+                id      INTEGER PRIMARY KEY AUTOINCREMENT,
+                name    TEXT    NOT NULL,
+                chinese REAL    NOT NULL,
+                math    REAL    NOT NULL,
+                english REAL    NOT NULL
+            )
+            """
+        )
+
+def add(name, chinese, math, english):
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO students (name, chinese, math, english) VALUES (?, ?, ?, ?)",
+            (name, chinese, math, english),
+        )
+
+def list_all():
+    with db() as conn:
+        return conn.execute(
+            "SELECT * FROM students ORDER BY (chinese + math + english) ASC, id ASC"
+        ).fetchall()
+
+
+def find(name):
+    """按名字模糊查：找名字里带这个字的。"""
+    with db() as conn:
+        return conn.execute(
+            "SELECT * FROM students WHERE name LIKE ?",
+            (f"%{name}%",),
+        ).fetchall()
+
+
+def stats():
+    """聚合：人数、平均总分、最高总分。"""
+    with db() as conn:
+        row = conn.execute(
+            """
+            SELECT COUNT(*)                      AS n,
+                   AVG(chinese + math + english) AS avg_total,
+                   MAX(chinese + math + english) AS max_total
+            FROM students
+            """
+        ).fetchone()
+    return row["n"], row["avg_total"], row["max_total"]
+
+def update(sid, chinese, math, english):
+    with db() as conn:
+        conn.execute(
+            "UPDATE students SET chinese = ?, math = ?, english = ? WHERE id = ?",
+            (chinese, math, english, sid),
+        )
+
+def delete(sid):
+    with db() as conn:
+        conn.execute("DELETE FROM students WHERE id = ?", (sid,))
+
+while  True:
+    try:
+        a=int(input("请选择操作：1=增 2=查 3=改 4=删 5=统计 6=退出："))
+        if a==1:
+            name=input("请输入姓名：")
+            chinese=float(input("请输入语文成绩："))
+            math=float(input("请输入数学成绩："))
+            english=float(input("请输入英语成绩："))
+            add(name,chinese,math,english)
+        if a==2:
+            b=int(input("请选择查询方式：1=查所有 2=按名字查："))
+            if b==1:
+                for row in list_all():
+                    print(row["id"],row["name"],row["chinese"],row["math"],row["english"])
+            if b==2:
+                name=input("请输入要查询的名字：")
+                for row in find(name):
+                    print(row["id"],row["name"],row["chinese"],row["math"],row["english"])
+        if a==3:
+            sid=int(input("请输入要修改的学生ID："))
+            chinese=float(input("请输入新的语文成绩："))
+            math=float(input("请输入新的数学成绩："))
+            english=float(input("请输入新的英语成绩："))
+            update(sid,chinese,math,english)
+        if a==4:
+            sid=int(input("请输入要删除的学生ID："))
+            delete(sid)
+        if a==5:
+            n, avg, max_total = stats()
+            print(f"人数：{n}，平均总分：{avg:.2f}，最高总分：{max_total}")
+        if a==6:
+            print("退出程序。")
+            break
+    except ValueError:
+        print("输入无效，只能输入数字，请重新输入。")        
